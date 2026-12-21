@@ -1,28 +1,39 @@
+
 const Application = require("../models/application");
 const mongoose = require("mongoose");
 
-// Job type and status enums shared between create and update.
+// Allowed enum values.
 const JOB_TYPES = ["Full-time", "Internship"];
 const STATUSES = ["Applied", "Interview", "Selected", "Rejected"];
 
-// Validate YYYY-MM-DD and reject impossible calendar dates (e.g., 2024-02-30).
+// Validate YYYY-MM-DD and reject impossible calendar dates.
 const validateAppliedDate = (value) => {
   if (value === undefined || value === null || value === "") {
     return { valid: true, message: null };
   }
+
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return { valid: false, message: "Applied date must be in YYYY-MM-DD format." };
+    return {
+      valid: false,
+      message: "Applied date must be in YYYY-MM-DD format.",
+    };
   }
+
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(`${value}T00:00:00.000Z`);
+
   if (
     Number.isNaN(date.getTime()) ||
     date.getUTCFullYear() !== year ||
     date.getUTCMonth() + 1 !== month ||
     date.getUTCDate() !== day
   ) {
-    return { valid: false, message: "Applied date is not a valid calendar date." };
+    return {
+      valid: false,
+      message: "Applied date is not a valid calendar date.",
+    };
   }
+
   return { valid: true, message: null };
 };
 
@@ -30,24 +41,31 @@ const validateAppliedDate = (value) => {
 const validateApplicationFields = (data, isUpdate = false) => {
   const cleanedData = { ...data };
 
-  // Trim string fields: company, role, jobLink, notes.
+  // Trim string fields.
   const stringFields = ["company", "role", "jobLink", "notes"];
+
   for (const field of stringFields) {
     if (cleanedData[field] !== undefined && cleanedData[field] !== null) {
       if (typeof cleanedData[field] !== "string") {
-        return { valid: false, message: `${field} must be a string.` };
+        return {
+          valid: false,
+          message: `${field} must be a string.`,
+        };
       }
+
       cleanedData[field] = cleanedData[field].trim();
     }
   }
 
-  // Required fields: always checked unless explicitly optional in update.
+  // Company is required during creation and when supplied during update.
   if (
     (!isUpdate || cleanedData.company !== undefined) &&
     !cleanedData.company
   ) {
     return { valid: false, message: "Company name is required." };
   }
+
+  // Role is required during creation and when supplied during update.
   if (
     (!isUpdate || cleanedData.role !== undefined) &&
     !cleanedData.role
@@ -55,9 +73,9 @@ const validateApplicationFields = (data, isUpdate = false) => {
     return { valid: false, message: "Job role is required." };
   }
 
-  // jobType enum check.
+  // Validate job type only when supplied.
   if (
-    (!isUpdate || cleanedData.jobType !== undefined) &&
+    cleanedData.jobType !== undefined &&
     !JOB_TYPES.includes(cleanedData.jobType)
   ) {
     return {
@@ -66,17 +84,21 @@ const validateApplicationFields = (data, isUpdate = false) => {
     };
   }
 
-  // status enum check (only when supplied).
+  // Validate status only when supplied.
   if (
     cleanedData.status !== undefined &&
     !STATUSES.includes(cleanedData.status)
   ) {
-    return { valid: false, message: "Invalid application status." };
+    return {
+      valid: false,
+      message: "Invalid application status.",
+    };
   }
 
-  // Validate appliedDate only when supplied.
+  // Validate applied date only when supplied.
   if (cleanedData.appliedDate !== undefined) {
     const dateValidation = validateAppliedDate(cleanedData.appliedDate);
+
     if (!dateValidation.valid) {
       return dateValidation;
     }
@@ -85,7 +107,7 @@ const validateApplicationFields = (data, isUpdate = false) => {
   return { valid: true, data: cleanedData };
 };
 
-// Common Mongoose error handling: map ValidationError/CastError to HTTP 400.
+// Common Mongoose error handling.
 const handleControllerError = (error, res, operation) => {
   console.error(`${operation} error:`, error.message);
 
@@ -93,6 +115,7 @@ const handleControllerError = (error, res, operation) => {
     const messages = Object.values(error.errors || {}).map(
       (err) => err.message
     );
+
     return res.status(400).json({
       success: false,
       message: messages.join(". ") || error.message,
@@ -124,15 +147,9 @@ const createApplication = async (req, res) => {
       });
     }
 
-    // Trim company and role one final time before DB create.
-    const trimmedCompany = req.body.company.trim();
-    const trimmedRole = req.body.role.trim();
-
     const application = await Application.create({
       ...validation.data,
       user: req.user.id,
-      company: trimmedCompany,
-      role: trimmedRole,
     });
 
     return res.status(201).json({
